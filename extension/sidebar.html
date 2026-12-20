@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Same Couch</title>
+  <link rel="stylesheet" href="sidebar.css">
+</head>
+<body data-bg-mode="animated">
+  <!-- Ambient Minecraft Sakura Background Layer -->
+  <div class="bg-stage" aria-hidden="true">
+    <img class="bg-poster" src="assets/sakura-poster.jpg" alt="">
+    <video
+      id="bg-video"
+      class="bg-video"
+      autoplay
+      muted
+      loop
+      playsinline
+      preload="auto"
+      poster="assets/sakura-poster.jpg"
+    >
+      <source src="assets/sakura-loop.mp4" type="video/mp4">
+    </video>
+    <div class="bg-scrim"></div>
+  </div>
+
+  <!-- Floating Heart Burst Layer -->
+  <div id="heart-burst-layer" class="heart-burst-layer" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- Minimal Header Bar (no glowing dot, no boxed pills) -->
+    <header class="topbar">
+      <div class="brand-group">
+        <span class="brand-title">Same Couch</span>
+        <span id="status-text" class="status-text" data-status="idle" aria-live="polite" hidden></span>
+      </div>
+      <div class="topbar-actions">
+        <button
+          id="btn-bg-mode"
+          type="button"
+          class="icon-btn"
+          title="Background: Animated (click to change)"
+          aria-label="Cycle background mode"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="2" y="3" width="12" height="10" rx="1.4"></rect>
+            <path d="M2 10.5 5.4 7.4l2.8 2.6 2.1-1.9L14 11"></path>
+          </svg>
+        </button>
+        <button
+          id="btn-layout-mode"
+          type="button"
+          class="icon-btn"
+          title="Switch to Floating PiP"
+          aria-label="Switch to Floating PiP"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="2" y="3" width="12" height="10" rx="1.4"></rect>
+            <rect x="7.6" y="7" width="4.4" height="4" rx="0.7" fill="currentColor" stroke="none"></rect>
+          </svg>
+        </button>
+        <button
+          id="btn-fullscreen"
+          type="button"
+          class="icon-btn"
+          title="Toggle Cinema Fullscreen"
+          aria-label="Toggle Cinema Fullscreen"
+          aria-pressed="false"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"></path>
+          </svg>
+        </button>
+        <button
+          id="btn-collapse"
+          type="button"
+          class="icon-btn"
+          title="Collapse to floating pill"
+          aria-label="Collapse to floating pill"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3 8h10"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Permission Recovery Banner -->
+    <section id="permission-banner" class="permission-banner" role="alert" hidden>
+      <p id="permission-text" class="permission-text">
+        Allow camera &amp; mic once so we can see and hear each other.
+      </p>
+      <div class="permission-actions">
+        <button id="btn-open-permissions" type="button" class="btn btn-primary btn-sm">
+          Enable Camera &amp; Mic
+        </button>
+        <button id="btn-retry-media" type="button" class="btn btn-quiet btn-sm">
+          Retry
+        </button>
+        <button id="btn-chat-only" type="button" class="btn btn-quiet btn-sm">
+          Chat only
+        </button>
+      </div>
+    </section>
+
+    <!-- Inline Error Notice -->
+    <p id="error-banner" class="error-banner" role="alert" hidden></p>
+
+    <!-- Join Couch View (floats directly over sakura pond, unboxed) -->
+    <main id="join-view" class="join-view">
+      <form id="join-form" class="join-form" novalidate>
+        <h1 class="join-heading">Pull up a spot</h1>
+        <p class="join-subtitle">
+          Same room code, same movie, just the two of us.
+        </p>
+
+        <label class="field">
+          <span class="field-label">Display name</span>
+          <input
+            id="input-name"
+            type="text"
+            maxlength="32"
+            autocomplete="nickname"
+            placeholder="You"
+          >
+        </label>
+
+        <label class="field">
+          <span class="field-label">Room code</span>
+          <div class="room-input-row">
+            <input
+              id="input-room"
+              class="mono-input"
+              type="text"
+              maxlength="32"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="sakura-night-42"
+              required
+            >
+            <button
+              id="btn-random-room"
+              type="button"
+              class="icon-btn random-btn"
+              title="Pick a random room code"
+              aria-label="Pick a random room code"
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <rect x="2.2" y="2.2" width="11.6" height="11.6" rx="2.2"></rect>
+                <circle cx="5.6" cy="5.6" r="1" fill="currentColor" stroke="none"></circle>
+                <circle cx="10.4" cy="10.4" r="1" fill="currentColor" stroke="none"></circle>
+                <circle cx="8" cy="8" r="1" fill="currentColor" stroke="none"></circle>
+              </svg>
+            </button>
+          </div>
+        </label>
+
+        <button id="btn-join" type="submit" class="btn btn-primary btn-block">
+          Join Couch
+        </button>
+
+        <p class="join-footnote">
+          Just the two of us &middot; thinking of you
+        </p>
+      </form>
+    </main>
+
+    <!-- Active Room View -->
+    <main id="room-view" class="room-view" hidden>
+      <!-- Open Hairline Room Bar -->
+      <div class="room-bar">
+        <code id="room-code-display" class="room-code">-</code>
+        <div class="room-bar-actions">
+          <button id="btn-copy-room" type="button" class="text-btn" title="Copy room code">
+            Copy
+          </button>
+          <span class="bar-sep" aria-hidden="true">&middot;</span>
+          <button id="btn-leave" type="button" class="text-btn text-btn-danger" title="Leave room">
+            Leave
+          </button>
+        </div>
+      </div>
+
+      <!-- 2-Tile Webcam Stage -->
+      <section id="video-stage" class="video-stage" aria-label="Video feeds">
+        <div class="video-tile tile-remote" data-has-stream="false" data-cam-off="false">
+          <video id="remote-video" autoplay playsinline></video>
+          <div id="remote-placeholder" class="tile-placeholder">
+            <span id="remote-placeholder-title" class="placeholder-title">Waiting for you</span>
+            <span id="remote-placeholder-sub" class="placeholder-sub">Send the room code over</span>
+          </div>
+          <div class="tile-overlay">
+            <span id="remote-label" class="name-label">Partner</span>
+            <div class="tile-badges">
+              <span id="remote-mic-badge" class="state-tag state-muted" hidden title="Partner muted">Muted</span>
+              <span id="remote-cam-badge" class="state-tag" hidden title="Partner camera off">Cam off</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="video-tile tile-local" data-has-stream="false" data-cam-off="false">
+          <video id="local-video" autoplay muted playsinline></video>
+          <div id="local-placeholder" class="tile-placeholder">
+            <span id="local-placeholder-title" class="placeholder-title">Camera off</span>
+          </div>
+          <div class="tile-overlay">
+            <span id="local-label" class="name-label">You</span>
+            <div class="tile-badges">
+              <span id="local-mic-badge" class="state-tag state-muted" hidden>Muted</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Single Quiet Media Control Strip -->
+      <div class="controls-bar">
+        <button
+          id="btn-mic"
+          type="button"
+          class="control-btn"
+          aria-pressed="true"
+          aria-label="Mute microphone"
+          title="Mute microphone"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="6" y="2" width="4" height="7.2" rx="2"></rect>
+            <path d="M3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2M6 14h4"></path>
+          </svg>
+          <span class="control-text">Mic on</span>
+        </button>
+
+        <button
+          id="btn-cam"
+          type="button"
+          class="control-btn"
+          aria-pressed="true"
+          aria-label="Turn camera off"
+          title="Turn camera off"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="2" y="4" width="8.5" height="8" rx="1.5"></rect>
+            <path d="M10.5 6.8 14 5v6l-3.5-1.8z"></path>
+          </svg>
+          <span class="control-text">Cam on</span>
+        </button>
+
+        <button
+          id="btn-reconnect"
+          type="button"
+          class="control-btn control-btn-accent"
+          hidden
+          title="Retry connection"
+        >
+          Reconnect
+        </button>
+      </div>
+
+      <!-- Open, Unboxed Live Chat -->
+      <section class="chat-panel" aria-label="Live chat">
+        <div id="chat-log" class="chat-log" role="log" aria-live="polite" aria-relevant="additions"></div>
+        <div id="typing-indicator" class="typing-indicator" aria-live="polite" hidden>
+          <span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span id="typing-text">typing</span>
+        </div>
+        <form id="chat-form" class="chat-form" autocomplete="off">
+          <input
+            id="chat-input"
+            type="text"
+            maxlength="1000"
+            placeholder="Say something..."
+            aria-label="Chat message"
+          >
+          <button
+            id="btn-burst"
+            type="button"
+            class="icon-btn burst-btn"
+            aria-label="Send a little heart"
+            title="Send a heart"
+          >&#9829;</button>
+          <button id="btn-send" type="submit" class="icon-btn send-btn" aria-label="Send message" title="Send">
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M14 2 7.2 8.8M14 2l-4.2 12-2.6-5.2L2 6.2z"></path>
+            </svg>
+          </button>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <script src="vendor/peerjs.min.js"></script>
+  <script type="module" src="sidebar.js"></script>
+</body>
+</html>

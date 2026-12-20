@@ -1,0 +1,51 @@
+{
+  "manifest_version": 3,
+  "name": "Same Couch",
+  "version": "1.1.0",
+  "description": "Cozy 2-person webcam & live chat virtual couch for Plex Watch Together.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "Same Couch — open or toggle on Plex"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": ["storage"],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://app.plex.tv/*",
+        "https://*.plex.direct/*",
+        "http://localhost:32400/*",
+        "http://127.0.0.1:32400/*"
+      ],
+      "css": ["content.css"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "sidebar.html",
+        "sidebar.css",
+        "sidebar.js",
+        "js/protocol.js",
+        "js/rtc.js",
+        "vendor/peerjs.min.js",
+        "assets/sakura-loop.mp4",
+        "assets/sakura-poster.jpg"
+      ],
+      "matches": [
+        "https://app.plex.tv/*",
+        "https://*.plex.direct/*",
+        "http://localhost:32400/*",
+        "http://127.0.0.1:32400/*"
+      ]
+    }
+  ]
+}

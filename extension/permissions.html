@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Same Couch — Camera &amp; Mic</title>
+  <link rel="stylesheet" href="sidebar.css">
+</head>
+<body data-bg-mode="static">
+  <div class="bg-stage" aria-hidden="true">
+    <img class="bg-poster" src="assets/sakura-poster.jpg" alt="">
+    <div class="bg-scrim"></div>
+  </div>
+
+  <main class="join-view perm-view">
+    <section class="join-form perm-form">
+      <h1 class="join-heading">Camera &amp; mic</h1>
+      <p class="join-subtitle">
+        Allow camera &amp; mic here once so we can hop on the couch together.
+      </p>
+
+      <div id="perm-actions" class="perm-actions">
+        <button id="btn-grant-both" type="button" class="btn btn-primary btn-block">
+          Allow Camera &amp; Mic
+        </button>
+        <button id="btn-grant-audio" type="button" class="btn btn-quiet btn-block">
+          Microphone only
+        </button>
+      </div>
+
+      <p id="perm-status" class="join-footnote" role="status" aria-live="polite" hidden></p>
+    </section>
+  </main>
+
+  <script type="module" src="permissions.js"></script>
+</body>
+</html>

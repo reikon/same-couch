@@ -1,0 +1,334 @@
+/* Same Couch — Host layout & chrome for https://app.plex.tv/* */
+
+/* Non-destructive docking: shrinks Plex's root container without mutating its DOM. */
+html.same-couch-docked #plex {
+  width: calc(100vw - 320px) !important;
+  max-width: calc(100vw - 320px) !important;
+  right: 320px !important;
+}
+
+#same-couch-root {
+  --sc-bg: #171117;
+  --sc-surface: #241a22;
+  --sc-text: #f8edf3;
+  --sc-muted: #c5aeba;
+  --sc-pink: #e58bae;
+  --sc-pink-deep: #f0a2c1;
+  --sc-pink-soft: #633b4e;
+  --sc-lav: #30283d;
+  --sc-border: rgb(240 162 193 / 24%);
+  --sc-border-strong: rgb(240 162 193 / 44%);
+  --sc-status-idle: #c5aeba;
+  --sc-status-connecting: #f2c98a;
+  --sc-status-connected: #8bd4a8;
+  --sc-status-error: #f2a5b9;
+
+  position: fixed;
+  z-index: 2147483640;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  background: var(--sc-bg);
+  color: var(--sc-text);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  display: flex;
+  flex-direction: column;
+}
+
+#same-couch-root *,
+#same-couch-root *::before,
+#same-couch-root *::after {
+  box-sizing: border-box;
+}
+
+#same-couch-root[data-mode="docked"] {
+  top: 0;
+  right: 0;
+  width: 320px;
+  height: 100vh;
+  height: 100dvh;
+  border-left: 1px solid var(--sc-border);
+  box-shadow: -8px 0 32px rgb(0 0 0 / 35%);
+}
+
+#same-couch-root[data-mode="pip"] {
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--sc-border-strong);
+  box-shadow:
+    0 20px 48px rgb(0 0 0 / 60%),
+    0 0 0 1px rgb(23 17 23 / 65%);
+}
+
+/* Keep the iframe alive (not display: none) so WebRTC audio/video stays active while collapsed. */
+#same-couch-root[data-mode="collapsed"] {
+  top: auto;
+  left: auto;
+  right: -9999px;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+#same-couch-iframe {
+  display: block;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  border: 0;
+  background: var(--sc-bg);
+}
+
+/* Disable iframe pointer events during PiP drag/resize so gestures never drop. */
+#same-couch-root.same-couch-interacting #same-couch-iframe {
+  pointer-events: none !important;
+}
+
+/* ---------- Floating PiP Chrome ---------- */
+#same-couch-pip-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 28px;
+  padding: 0 6px 0 8px;
+  background: var(--sc-surface);
+  border-bottom: 1px solid var(--sc-border);
+  user-select: none;
+  touch-action: none;
+  cursor: grab;
+  flex: 0 0 28px;
+}
+
+#same-couch-root[data-mode="pip"] #same-couch-pip-bar {
+  display: flex;
+}
+
+#same-couch-root.same-couch-interacting #same-couch-pip-bar {
+  cursor: grabbing;
+}
+
+.same-couch-pip-grip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--sc-muted);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 12px;
+  letter-spacing: -0.01em;
+  pointer-events: none;
+}
+
+.same-couch-pip-dots {
+  width: 12px;
+  height: 10px;
+  background-image: radial-gradient(circle, var(--sc-muted) 1.1px, transparent 1.2px);
+  background-size: 4px 5px;
+  opacity: 0.72;
+}
+
+.same-couch-pip-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.same-couch-host-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sc-muted);
+  cursor: pointer;
+  transition: background-color 140ms ease-out, color 140ms ease-out;
+}
+
+.same-couch-host-btn:hover,
+.same-couch-host-btn:focus-visible {
+  background: color-mix(in srgb, var(--sc-lav) 75%, transparent);
+  color: var(--sc-text);
+}
+
+.same-couch-host-btn:focus-visible {
+  outline: 2px solid var(--sc-pink-deep);
+  outline-offset: 1px;
+}
+
+.same-couch-host-btn svg {
+  width: 13px;
+  height: 13px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#same-couch-resize-handle {
+  display: none;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+  height: 18px;
+  z-index: 4;
+  cursor: nwse-resize;
+  touch-action: none;
+  background:
+    linear-gradient(
+      135deg,
+      transparent 52%,
+      rgb(240 162 193 / 42%) 52%,
+      rgb(240 162 193 / 42%) 62%,
+      transparent 62%,
+      transparent 74%,
+      rgb(240 162 193 / 62%) 74%,
+      rgb(240 162 193 / 62%) 84%,
+      transparent 84%
+    );
+}
+
+#same-couch-root[data-mode="pip"] #same-couch-resize-handle {
+  display: block;
+}
+
+/* ---------- Collapsed Floating Pill ---------- */
+#same-couch-pill {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 2147483641;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid rgb(240 162 193 / 24%);
+  border-radius: 999px;
+  background: rgb(23 17 23 / 88%);
+  -webkit-backdrop-filter: blur(12px) saturate(125%);
+  backdrop-filter: blur(12px) saturate(125%);
+  box-shadow:
+    0 10px 28px rgb(0 0 0 / 50%),
+    inset 0 1px 0 rgb(255 241 247 / 10%);
+  color: #f8edf3;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 13px;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition: border-color 150ms ease-out, transform 150ms ease-out, background-color 150ms ease-out;
+}
+
+#same-couch-pill[data-visible="true"] {
+  display: inline-flex;
+}
+
+#same-couch-pill:hover,
+#same-couch-pill:focus-visible {
+  border-color: rgb(240 162 193 / 70%);
+  background: rgb(36 26 34 / 94%);
+}
+
+#same-couch-pill:focus-visible {
+  outline: 2px solid #f0a2c1;
+  outline-offset: 2px;
+}
+
+#same-couch-pill-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #c5aeba;
+  flex-shrink: 0;
+}
+
+#same-couch-pill[data-status="connecting"] #same-couch-pill-dot {
+  background: #f2c98a;
+}
+
+#same-couch-pill[data-status="connected"] #same-couch-pill-dot {
+  background: #9cd8b4;
+}
+
+#same-couch-pill[data-status="error"] #same-couch-pill-dot {
+  background: #f2a5b9;
+}
+
+#same-couch-pill-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #f0a2c1;
+  color: #171117;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+#same-couch-pill-badge[hidden] {
+  display: none;
+}
+
+/* ---------- Fullscreen User-Activation Fallback Prompt ---------- */
+#same-couch-fs-prompt {
+  position: fixed;
+  top: 16px;
+  right: 336px;
+  z-index: 2147483642;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid rgb(240 162 193 / 44%);
+  border-radius: 999px;
+  background: rgb(36 26 34 / 95%);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 52%);
+  color: #f8edf3;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#same-couch-fs-prompt[data-visible="true"] {
+  display: inline-flex;
+}
+
+#same-couch-fs-prompt[data-mode="pip"],
+#same-couch-fs-prompt[data-mode="collapsed"] {
+  right: 16px;
+}
+
+#same-couch-fs-prompt:hover,
+#same-couch-fs-prompt:focus-visible {
+  border-color: #f0a2c1;
+}
+
+#same-couch-fs-prompt:focus-visible {
+  outline: 2px solid #f0a2c1;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .same-couch-host-btn,
+  #same-couch-pill {
+    transition: none;
+  }
+}
