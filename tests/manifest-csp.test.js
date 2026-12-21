@@ -16,9 +16,10 @@ describe('manifest.json', () => {
     'https://*.plex.direct/*',
     'http://localhost:32400/*',
     'http://127.0.0.1:32400/*',
+    'https://www.netflix.com/*',
   ];
 
-  it('is valid MV3 with minimal permissions, toolbar action, and scoped Plex matches', () => {
+  it('is valid MV3 with minimal permissions, toolbar action, Plex & Netflix matches, and MAIN bridge', () => {
     const manifest = readJson('manifest.json');
     assert.equal(manifest.manifest_version, 3);
     assert.deepEqual(manifest.permissions, ['storage']);
@@ -28,8 +29,12 @@ describe('manifest.json', () => {
     assert.equal(manifest.background?.service_worker, 'background.js');
     assert.ok(fs.existsSync(path.join(EXT_DIR, 'background.js')), 'Missing background.js');
 
-    assert.equal(manifest.content_scripts.length, 1);
+    assert.equal(manifest.content_scripts.length, 2);
     assert.deepEqual(manifest.content_scripts[0].matches, EXPECTED_MATCHES);
+    assert.deepEqual(manifest.content_scripts[1].matches, ['https://www.netflix.com/*']);
+    assert.deepEqual(manifest.content_scripts[1].js, ['netflix-bridge.js']);
+    assert.equal(manifest.content_scripts[1].world, 'MAIN');
+    assert.ok(fs.existsSync(path.join(EXT_DIR, 'netflix-bridge.js')), 'Missing netflix-bridge.js');
 
     for (const file of [
       ...manifest.content_scripts[0].js,

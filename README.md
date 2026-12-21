@@ -1,6 +1,6 @@
 # Same Couch (`same-couch`)
 
-A lightweight, zero-build Manifest V3 Chrome extension for `https://app.plex.tv/*` that adds a 2-person webcam and live text chat virtual couch alongside Plex's native Watch Together player.
+A lightweight, zero-build Manifest V3 Chrome extension for **Plex** (`https://app.plex.tv/*`, direct/local Plex) and **Netflix** (`https://www.netflix.com/*`) that adds a 2-person webcam and live rich chat virtual couch right beside your movie — including peer-to-peer Play/Pause/Seek sync on Netflix.
 
 No hosted website, backend server, or build step is required.
 
@@ -46,8 +46,10 @@ same-couch/
 │   └── manifest-csp.test.js
 └── extension/                       # Zero-build Chrome "Load unpacked" root
     ├── manifest.json
+    ├── background.js
     ├── content.js
     ├── content.css
+    ├── netflix-bridge.js            # Main-world Netflix player seek/play/pause bridge
     ├── sidebar.html
     ├── sidebar.css
     ├── sidebar.js

@@ -6,6 +6,8 @@ import {
   PLEX_ORIGIN,
   createEnvelope,
   deriveSlotIds,
+  detectSite,
+  extractNetflixWatchId,
   generateCozyRoomCode,
   isAllowedHostOrigin,
   isEmojiOnly,
@@ -13,6 +15,7 @@ import {
   normalizeRoomCode,
   parseDataEnvelope,
   parseRichSegments,
+  shouldSeekForSync,
   clampPipBounds,
 } from '../extension/js/protocol.js';
 
@@ -60,19 +63,45 @@ describe('generateCozyRoomCode', () => {
 });
 
 describe('isAllowedHostOrigin', () => {
-  it('accepts app.plex.tv, plex.direct, and local Plex origins', () => {
+  it('accepts app.plex.tv, plex.direct, local Plex, and Netflix origins', () => {
     assert.equal(isAllowedHostOrigin('https://app.plex.tv'), true);
     assert.equal(isAllowedHostOrigin('https://192-0-2-1.example.plex.direct:32400'), true);
     assert.equal(isAllowedHostOrigin('http://localhost:32400'), true);
     assert.equal(isAllowedHostOrigin('http://127.0.0.1:32400'), true);
+    assert.equal(isAllowedHostOrigin('https://www.netflix.com'), true);
   });
 
-  it('rejects untrusted origins and downgraded app.plex.tv', () => {
+  it('rejects untrusted origins and downgraded app.plex.tv / netflix.com', () => {
     assert.equal(isAllowedHostOrigin('https://evil.com'), false);
     assert.equal(isAllowedHostOrigin('https://plex.direct.evil.com'), false);
     assert.equal(isAllowedHostOrigin('http://app.plex.tv'), false);
+    assert.equal(isAllowedHostOrigin('http://www.netflix.com'), false);
     assert.equal(isAllowedHostOrigin(''), false);
     assert.equal(isAllowedHostOrigin(null), false);
+  });
+});
+
+describe('Netflix & playback sync helpers', () => {
+  it('detects site from origin', () => {
+    assert.equal(detectSite('https://www.netflix.com'), 'netflix');
+    assert.equal(detectSite('https://app.plex.tv'), 'plex');
+    assert.equal(detectSite('https://example.com'), 'unknown');
+  });
+
+  it('extracts numeric watch IDs from Netflix watch URLs', () => {
+    assert.equal(extractNetflixWatchId('https://www.netflix.com/watch/80057281?trackId=123'), '80057281');
+    assert.equal(extractNetflixWatchId('https://www.netflix.com/browse'), '');
+    assert.equal(extractNetflixWatchId('https://evil.com/watch/80057281'), '');
+  });
+
+  it('applies drift thresholds per playback action', () => {
+    assert.equal(shouldSeekForSync(10, 10.8, 'seek'), false);
+    assert.equal(shouldSeekForSync(10, 11.4, 'seek'), true);
+    assert.equal(shouldSeekForSync(10, 11.2, 'pause'), false);
+    assert.equal(shouldSeekForSync(10, 12.0, 'play'), true);
+    assert.equal(shouldSeekForSync(10, 12.5, 'sync-check'), false);
+    assert.equal(shouldSeekForSync(10, 14.0, 'sync-check'), true);
+    assert.equal(shouldSeekForSync(-1, 10, 'seek'), false);
   });
 });
 
@@ -151,6 +180,19 @@ describe('parseDataEnvelope', () => {
       ts: 10,
     });
     assert.equal(parseDataEnvelope({ type: 'burst', kind: 'confetti' }), null);
+  });
+
+  it('validates playback sync envelopes', () => {
+    assert.deepEqual(
+      parseDataEnvelope({ type: 'playback', action: 'pause', time: 123.4, watchId: '80057281', ts: 5 }),
+      { type: 'playback', action: 'pause', time: 123.4, watchId: '80057281', ts: 5 }
+    );
+    assert.equal(parseDataEnvelope({ type: 'playback', action: 'rewind', time: 10 }), null);
+    assert.equal(parseDataEnvelope({ type: 'playback', action: 'seek', time: -5 }), null);
+    assert.equal(
+      parseDataEnvelope({ type: 'playback', action: 'play', time: 10, watchId: 'not-digits', ts: 6 }).watchId,
+      ''
+    );
   });
 });
 

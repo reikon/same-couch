@@ -1,15 +1,15 @@
 {
   "manifest_version": 3,
   "name": "Same Couch",
-  "version": "1.1.0",
-  "description": "Cozy 2-person webcam & live chat virtual couch for Plex Watch Together.",
+  "version": "1.2.0",
+  "description": "Cozy 2-person webcam & live chat virtual couch for Plex and Netflix.",
   "icons": {
     "16": "icons/icon-16.png",
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"
   },
   "action": {
-    "default_title": "Same Couch — open or toggle on Plex"
+    "default_title": "Same Couch — open or toggle on Plex & Netflix"
   },
   "background": {
     "service_worker": "background.js"
@@ -21,11 +21,18 @@
         "https://app.plex.tv/*",
         "https://*.plex.direct/*",
         "http://localhost:32400/*",
-        "http://127.0.0.1:32400/*"
+        "http://127.0.0.1:32400/*",
+        "https://www.netflix.com/*"
       ],
       "css": ["content.css"],
       "js": ["content.js"],
       "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.netflix.com/*"],
+      "js": ["netflix-bridge.js"],
+      "run_at": "document_idle",
+      "world": "MAIN"
     }
   ],
   "web_accessible_resources": [
@@ -44,7 +51,8 @@
         "https://app.plex.tv/*",
         "https://*.plex.direct/*",
         "http://localhost:32400/*",
-        "http://127.0.0.1:32400/*"
+        "http://127.0.0.1:32400/*",
+        "https://www.netflix.com/*"
       ]
     }
   ]

@@ -5,11 +5,16 @@
   window.__sameCouchInjected = true;
 
   const MESSAGE_SOURCE = 'same-couch';
+  const BRIDGE_SOURCE = 'same-couch-netflix-bridge';
+  const NETFLIX_ORIGIN = 'https://www.netflix.com';
+  const SITE = window.location.origin === NETFLIX_ORIGIN ? 'netflix' : 'plex';
   const VALID_MODES = ['docked', 'pip', 'collapsed'];
   const DEFAULT_PIP_BOUNDS = { x: 24, y: 24, width: 320, height: 440 };
   const MIN_PIP_SIZE = { width: 260, height: 320 };
   const EXTENSION_URL = chrome.runtime.getURL('sidebar.html');
   const EXTENSION_ORIGIN = new URL(EXTENSION_URL).origin;
+
+  document.documentElement.setAttribute('data-same-couch-site', SITE);
 
   const state = {
     mode: 'docked',
@@ -18,11 +23,18 @@
     cinemaFullscreen: false,
     callStatus: 'idle',
     unreadCount: 0,
+    watchId: '',
+    watchUrl: '',
+    syncEnabled: true,
   };
 
   let iframeReady = false;
   let saveTimer = null;
   let fsPromptTimer = null;
+  let suppressLocalUntil = 0;
+  let boundVideo = null;
+  let lastWatchedHref = '';
+  let syncCheckTimer = null;
 
   function clampPipBounds(bounds, viewport, margin = 8) {
     const vw = Math.max(1, Number(viewport?.width) || window.innerWidth || 1280);
@@ -192,10 +204,150 @@
     iframe.contentWindow.postMessage({ source: MESSAGE_SOURCE, type, payload }, EXTENSION_ORIGIN);
   }
 
-  function syncHostState() {
-    postToIframe('same-couch:host-state', {
+  function readNetflixWatch() {
+    if (SITE !== 'netflix') return { watchId: '', watchUrl: '' };
+    const match = window.location.pathname.match(/^\/watch\/(\d{1,20})(?:\/|$)/);
+    const watchId = match ? match[1] : '';
+    return {
+      watchId,
+      watchUrl: watchId ? `${NETFLIX_ORIGIN}/watch/${watchId}` : '',
+    };
+  }
+
+  function hostStatePayload() {
+    return {
       mode: state.mode,
       cinemaFullscreen: state.cinemaFullscreen,
+      site: SITE,
+      watchId: state.watchId,
+      watchUrl: state.watchUrl,
+    };
+  }
+
+  function syncHostState() {
+    postToIframe('same-couch:host-state', hostStatePayload());
+  }
+
+  function shouldSeekForSync(localTime, targetTime, action) {
+    if (!Number.isFinite(localTime) || !Number.isFinite(targetTime)) return false;
+    if (localTime < 0 || targetTime < 0) return false;
+    const drift = Math.abs(localTime - targetTime);
+    if (action === 'seek') return drift > 1.0;
+    if (action === 'play' || action === 'pause') return drift > 1.5;
+    if (action === 'sync-check') return drift > 3.0;
+    return false;
+  }
+
+  function emitLocalPlayback(action) {
+    if (SITE !== 'netflix' || !state.syncEnabled || !state.watchId) return;
+    if (Date.now() < suppressLocalUntil) return;
+    if (!boundVideo || !Number.isFinite(boundVideo.currentTime)) return;
+    postToIframe('same-couch:playback-event', {
+      action,
+      time: boundVideo.currentTime,
+      watchId: state.watchId,
+    });
+  }
+
+  function onVideoPlay() {
+    emitLocalPlayback('play');
+  }
+
+  function onVideoPause() {
+    emitLocalPlayback('pause');
+  }
+
+  function onVideoSeeked() {
+    emitLocalPlayback('seek');
+  }
+
+  function bindNetflixVideo() {
+    if (SITE !== 'netflix') return;
+    const video = document.querySelector('video');
+    if (video === boundVideo) return;
+
+    if (boundVideo) {
+      boundVideo.removeEventListener('play', onVideoPlay);
+      boundVideo.removeEventListener('pause', onVideoPause);
+      boundVideo.removeEventListener('seeked', onVideoSeeked);
+      boundVideo = null;
+    }
+
+    if (video) {
+      boundVideo = video;
+      boundVideo.addEventListener('play', onVideoPlay);
+      boundVideo.addEventListener('pause', onVideoPause);
+      boundVideo.addEventListener('seeked', onVideoSeeked);
+    }
+  }
+
+  function checkNetflixLocation() {
+    if (SITE !== 'netflix') return;
+    const href = window.location.href;
+    if (href === lastWatchedHref) return;
+    lastWatchedHref = href;
+    const next = readNetflixWatch();
+    if (next.watchId !== state.watchId || next.watchUrl !== state.watchUrl) {
+      state.watchId = next.watchId;
+      state.watchUrl = next.watchUrl;
+      syncHostState();
+    }
+    bindNetflixVideo();
+  }
+
+  function applyRemotePlayback(payload) {
+    if (SITE !== 'netflix' || !state.syncEnabled) return;
+    const action = payload.action;
+    const time = Number(payload.time);
+    const remoteWatchId = typeof payload.watchId === 'string' ? payload.watchId : '';
+    if (!['play', 'pause', 'seek', 'sync-check'].includes(action)) return;
+    if (!Number.isFinite(time) || time < 0) return;
+
+    if (remoteWatchId && state.watchId && remoteWatchId !== state.watchId) {
+      postToIframe('same-couch:playback-mismatch', { remoteWatchId, localWatchId: state.watchId });
+      return;
+    }
+
+    bindNetflixVideo();
+    const localTime = boundVideo && Number.isFinite(boundVideo.currentTime) ? boundVideo.currentTime : time;
+    const shouldSeek = shouldSeekForSync(localTime, time, action);
+    const shouldPlayPause =
+      (action === 'play' && (!boundVideo || boundVideo.paused)) ||
+      (action === 'pause' && (!boundVideo || !boundVideo.paused));
+
+    if (!shouldSeek && !shouldPlayPause) return;
+
+    suppressLocalUntil = Date.now() + 1200;
+    window.postMessage(
+      {
+        source: BRIDGE_SOURCE,
+        type: 'apply',
+        payload: { action, time, shouldSeek },
+      },
+      NETFLIX_ORIGIN
+    );
+  }
+
+  function startNetflixWatchers() {
+    if (SITE !== 'netflix') return;
+    checkNetflixLocation();
+    const observer = new MutationObserver(() => {
+      bindNetflixVideo();
+      checkNetflixLocation();
+    });
+    if (document.body) {
+      observer.observe(document.body, { childList: true, subtree: true });
+    }
+    window.addEventListener('popstate', checkNetflixLocation);
+    syncCheckTimer = setInterval(() => {
+      checkNetflixLocation();
+      if (state.syncEnabled && state.watchId && boundVideo && !boundVideo.paused) {
+        emitLocalPlayback('sync-check');
+      }
+    }, 10000);
+    window.addEventListener('beforeunload', () => {
+      observer.disconnect();
+      if (syncCheckTimer) clearInterval(syncCheckTimer);
     });
   }
 
@@ -414,10 +566,13 @@
     switch (data.type) {
       case 'same-couch:ready':
         iframeReady = true;
-        postToIframe('same-couch:init', {
-          mode: state.mode,
-          cinemaFullscreen: state.cinemaFullscreen,
-        });
+        postToIframe('same-couch:init', hostStatePayload());
+        break;
+      case 'same-couch:set-sync':
+        state.syncEnabled = Boolean(payload.enabled);
+        break;
+      case 'same-couch:apply-playback':
+        applyRemotePlayback(payload);
         break;
       case 'same-couch:set-mode':
         if (VALID_MODES.includes(payload.mode)) {
@@ -467,6 +622,7 @@
 
   // Restore persisted layout & mount
   mount();
+  startNetflixWatchers();
   state.pipBounds = defaultCornerBounds();
 
   try {

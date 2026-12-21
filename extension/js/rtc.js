@@ -204,6 +204,17 @@ export function createRoomClient({
     });
   }
 
+  function sendPlayback({ action, time, watchId = '' } = {}) {
+    if (!Number.isFinite(Number(time)) || Number(time) < 0) return false;
+    return sendRaw({
+      type: 'playback',
+      action,
+      time: Number(time),
+      watchId: typeof watchId === 'string' ? watchId : '',
+      ts: Date.now(),
+    });
+  }
+
   function attachMediaCall(call, { isOutbound }) {
     if (!call) return;
 
@@ -654,6 +665,7 @@ export function createRoomClient({
     sendTyping,
     sendReaction,
     sendBurst,
+    sendPlayback,
     sendMediaState,
     getState,
   };

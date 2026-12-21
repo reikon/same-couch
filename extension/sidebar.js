@@ -41,6 +41,8 @@ const el = {
   btnJoin: document.getElementById('btn-join'),
   roomView: document.getElementById('room-view'),
   roomCodeDisplay: document.getElementById('room-code-display'),
+  btnShareWatch: document.getElementById('btn-share-watch'),
+  shareSep: document.getElementById('share-sep'),
   btnCopyRoom: document.getElementById('btn-copy-room'),
   btnLeave: document.getElementById('btn-leave'),
   remoteTile: document.querySelector('.tile-remote'),
@@ -57,6 +59,7 @@ const el = {
   localMicBadge: document.getElementById('local-mic-badge'),
   btnMic: document.getElementById('btn-mic'),
   btnCam: document.getElementById('btn-cam'),
+  btnSync: document.getElementById('btn-sync'),
   btnReconnect: document.getElementById('btn-reconnect'),
   chatLog: document.getElementById('chat-log'),
   typingIndicator: document.getElementById('typing-indicator'),
@@ -71,6 +74,12 @@ let lastMessageMeta = null;
 
 const appState = {
   hostMode: 'docked',
+  hostSite: 'plex',
+  watchId: '',
+  watchUrl: '',
+  syncEnabled: true,
+  lastMismatchKey: '',
+  lastSyncNoticeTs: 0,
   cinemaFullscreen: false,
   bgMode: 'animated',
   unreadCount: 0,
@@ -159,6 +168,26 @@ function updateHostModeUi() {
   el.btnFullscreen.title = appState.cinemaFullscreen
     ? 'Exit Cinema Fullscreen'
     : 'Toggle Cinema Fullscreen';
+
+  const isNetflix = appState.hostSite === 'netflix';
+  el.btnSync.hidden = !isNetflix;
+  el.btnSync.setAttribute('aria-pressed', String(appState.syncEnabled));
+  el.btnSync.title = appState.syncEnabled ? 'Playback sync on' : 'Playback sync off';
+  const syncText = el.btnSync.querySelector('.control-text');
+  if (syncText) syncText.textContent = appState.syncEnabled ? 'Sync on' : 'Sync off';
+
+  const canShareWatch = isNetflix && Boolean(appState.watchUrl);
+  el.btnShareWatch.hidden = !canShareWatch;
+  el.shareSep.hidden = !canShareWatch;
+}
+
+function formatPlaybackClock(seconds) {
+  const total = Math.max(0, Math.floor(Number(seconds) || 0));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
 
 function setStatusUi(status, detail = '') {
@@ -531,6 +560,28 @@ const roomClient = createRoomClient({
       case 'burst':
         spawnHeartBurst();
         break;
+      case 'playback':
+        if (!appState.syncEnabled || appState.hostSite !== 'netflix') break;
+        postToHost('same-couch:apply-playback', {
+          action: envelope.action,
+          time: envelope.time,
+          watchId: envelope.watchId,
+        });
+        if (envelope.action !== 'sync-check') {
+          const now = Date.now();
+          if (now - appState.lastSyncNoticeTs > 900) {
+            appState.lastSyncNoticeTs = now;
+            const clock = formatPlaybackClock(envelope.time);
+            if (envelope.action === 'pause') {
+              appendSystemNotice(`${appState.partnerName} paused at ${clock}.`);
+            } else if (envelope.action === 'play') {
+              appendSystemNotice(`${appState.partnerName} resumed at ${clock}.`);
+            } else if (envelope.action === 'seek') {
+              appendSystemNotice(`${appState.partnerName} jumped to ${clock}.`);
+            }
+          }
+        }
+        break;
       default:
         break;
     }
@@ -597,6 +648,23 @@ el.btnRandomRoom.addEventListener('click', () => {
 el.btnOpenPermissions.addEventListener('click', openPermissionsTab);
 el.btnRetryMedia.addEventListener('click', () => attemptJoin({ chatOnly: false }));
 el.btnChatOnly.addEventListener('click', () => attemptJoin({ chatOnly: true }));
+
+el.btnShareWatch.addEventListener('click', () => {
+  if (!appState.watchUrl) return;
+  const sent = roomClient.sendChat(appState.watchUrl);
+  if (sent) {
+    appendChatMessage(sent, { isSelf: true });
+  } else {
+    appendSystemNotice('Wait for your partner to join before sharing.');
+  }
+});
+
+el.btnSync.addEventListener('click', () => {
+  appState.syncEnabled = !appState.syncEnabled;
+  saveStorage({ syncEnabled: appState.syncEnabled });
+  postToHost('same-couch:set-sync', { enabled: appState.syncEnabled });
+  updateHostModeUi();
+});
 
 el.btnCopyRoom.addEventListener('click', async () => {
   const code = appState.lastRoomCode;
@@ -704,7 +772,27 @@ window.addEventListener('message', (event) => {
     if (typeof payload.cinemaFullscreen === 'boolean') {
       appState.cinemaFullscreen = payload.cinemaFullscreen;
     }
+    if (payload.site === 'netflix' || payload.site === 'plex') {
+      appState.hostSite = payload.site;
+    }
+    if (typeof payload.watchId === 'string') {
+      appState.watchId = payload.watchId;
+    }
+    if (typeof payload.watchUrl === 'string') {
+      appState.watchUrl = payload.watchUrl;
+    }
+    postToHost('same-couch:set-sync', { enabled: appState.syncEnabled });
     updateHostModeUi();
+  } else if (type === 'same-couch:playback-event') {
+    if (appState.syncEnabled && appState.hostSite === 'netflix') {
+      roomClient.sendPlayback(payload);
+    }
+  } else if (type === 'same-couch:playback-mismatch') {
+    const key = `${payload.localWatchId}:${payload.remoteWatchId}`;
+    if (appState.lastMismatchKey !== key) {
+      appState.lastMismatchKey = key;
+      appendSystemNotice('You and your partner are on different episodes.');
+    }
   }
 });
 
@@ -740,7 +828,7 @@ window.addEventListener('beforeunload', () => {
 
 // Initialize persisted state & perform handshake with content.js
 try {
-  chrome.storage?.local?.get(['roomCode', 'displayName', 'bgMode'], (stored) => {
+  chrome.storage?.local?.get(['roomCode', 'displayName', 'bgMode', 'syncEnabled'], (stored) => {
     if (stored?.displayName) {
       el.inputName.value = stored.displayName;
       appState.lastDisplayName = stored.displayName;
@@ -749,7 +837,12 @@ try {
       el.inputRoom.value = stored.roomCode;
       appState.lastRoomCode = stored.roomCode;
     }
+    if (typeof stored?.syncEnabled === 'boolean') {
+      appState.syncEnabled = stored.syncEnabled;
+    }
     applyBgMode(stored?.bgMode || 'animated');
+    updateHostModeUi();
+    postToHost('same-couch:set-sync', { enabled: appState.syncEnabled });
   });
 } catch {
   applyBgMode('animated');

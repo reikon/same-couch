@@ -1,7 +1,10 @@
-/* Same Couch — Host layout & chrome for https://app.plex.tv/* */
+/* Same Couch — Host layout & chrome for Plex & Netflix */
 
-/* Non-destructive docking: shrinks Plex's root container without mutating its DOM. */
-html.same-couch-docked #plex {
+/* Non-destructive docking: shrinks the host root container without mutating its DOM. */
+html.same-couch-docked #plex,
+html.same-couch-docked[data-same-couch-site="netflix"] #appMountPoint,
+html.same-couch-docked[data-same-couch-site="netflix"] .watch-video,
+html.same-couch-docked[data-same-couch-site="netflix"] .watch-video--player-view {
   width: calc(100vw - 320px) !important;
   max-width: calc(100vw - 320px) !important;
   right: 320px !important;

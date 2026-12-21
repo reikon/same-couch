@@ -278,6 +278,13 @@ describe('createRoomClient', () => {
     assert.equal(parsed[0].active, true);
     assert.equal(parsed[1].type, 'burst');
     assert.equal(parsed[1].kind, 'heart');
+
+    assert.equal(client.sendPlayback({ action: 'seek', time: 42.5, watchId: '80057281' }), true);
+    const pb = JSON.parse(conn.sent.at(-1));
+    assert.equal(pb.type, 'playback');
+    assert.equal(pb.action, 'seek');
+    assert.equal(pb.time, 42.5);
+    assert.equal(pb.watchId, '80057281');
     client.leave();
   });
 });

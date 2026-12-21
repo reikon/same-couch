@@ -1,14 +1,56 @@
 export const PLEX_ORIGIN = 'https://app.plex.tv';
+export const NETFLIX_ORIGIN = 'https://www.netflix.com';
+export const VALID_PLAYBACK_ACTIONS = Object.freeze(['play', 'pause', 'seek', 'sync-check']);
 const PLEX_DIRECT_ORIGIN_RE = /^https:\/\/(?:[a-z0-9-]+\.)+plex\.direct(?::\d+)?$/i;
+const NETFLIX_WATCH_RE = /^https:\/\/www\.netflix\.com\/watch\/(\d{1,20})(?:[/?#]|$)/i;
 
 /**
- * Checks whether a postMessage sender origin belongs to an allowed Plex host.
+ * Checks whether a postMessage sender origin belongs to an allowed Plex or Netflix host.
  */
 export function isAllowedHostOrigin(origin) {
   if (typeof origin !== 'string') return false;
-  if (origin === PLEX_ORIGIN) return true;
+  if (origin === PLEX_ORIGIN || origin === NETFLIX_ORIGIN) return true;
   if (origin === 'http://localhost:32400' || origin === 'http://127.0.0.1:32400') return true;
   return PLEX_DIRECT_ORIGIN_RE.test(origin);
+}
+
+/**
+ * Identifies the host streaming site from its origin.
+ */
+export function detectSite(origin) {
+  if (origin === NETFLIX_ORIGIN) return 'netflix';
+  if (isAllowedHostOrigin(origin)) return 'plex';
+  return 'unknown';
+}
+
+/**
+ * Extracts the numeric Netflix watch ID from a /watch/<id> URL, or '' otherwise.
+ */
+export function extractNetflixWatchId(url) {
+  if (typeof url !== 'string') return '';
+  const match = url.match(NETFLIX_WATCH_RE);
+  return match ? match[1] : '';
+}
+
+/**
+ * Decides whether local playback should seek to match the partner's timestamp
+ * without causing stutter or seek ping-pong loops.
+ */
+export function shouldSeekForSync(localTime, targetTime, action) {
+  if (!Number.isFinite(localTime) || !Number.isFinite(targetTime)) return false;
+  if (localTime < 0 || targetTime < 0) return false;
+  const drift = Math.abs(localTime - targetTime);
+  switch (action) {
+    case 'seek':
+      return drift > 1.0;
+    case 'play':
+    case 'pause':
+      return drift > 1.5;
+    case 'sync-check':
+      return drift > 3.0;
+    default:
+      return false;
+  }
 }
 export const MESSAGE_SOURCE = 'same-couch';
 export const SIDEBAR_WIDTH = 320;
@@ -290,6 +332,14 @@ export function parseDataEnvelope(raw) {
       const kind = obj.kind === undefined ? 'heart' : obj.kind;
       if (!ALLOWED_BURSTS.includes(kind)) return null;
       return { type: 'burst', kind, ts };
+    }
+    case 'playback': {
+      if (!VALID_PLAYBACK_ACTIONS.includes(obj.action)) return null;
+      const time = Number(obj.time);
+      if (!Number.isFinite(time) || time < 0) return null;
+      const rawWatchId = typeof obj.watchId === 'string' ? obj.watchId.trim() : '';
+      const watchId = /^\d{1,20}$/.test(rawWatchId) ? rawWatchId : '';
+      return { type: 'playback', action: obj.action, time, watchId, ts };
     }
     default:
       return null;
